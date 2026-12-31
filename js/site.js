@@ -100,10 +100,17 @@
     document.head.append(speler);
   }
 
-  /* Aanbod: over een naam gaan opent de rij. Op een touchscreen opent de eerste tik, de tweede gaat naar de pagina. */
-  const rijen = $$('[data-rij]');
+  /* Aanbod: een rij is enkel open zolang de muis erop staat. Op een touchscreen opent de eerste tik, de tweede gaat naar de pagina. */
+  const lijst = $('.rijen'), rijen = $$('[data-rij]', lijst);
   const openRij = r => rijen.forEach(x => x.classList.toggle('open', x === r));
   let rijTik;
+  lijst.addEventListener('pointerleave', e => {
+    if (e.pointerType !== 'mouse') return;
+    clearTimeout(rijTik);
+    rijTik = setTimeout(() => openRij($(':focus-visible', lijst)?.closest('[data-rij]') || null), 80);
+  });
+  document.addEventListener('focusin', e => { if (e.target.matches(':focus-visible') && !lijst.contains(e.target)) openRij(null); });
+  addEventListener('pageshow', e => { if (e.persisted) openRij(null); });
   rijen.forEach(r => {
     r.addEventListener('pointerenter', e => {
       if (e.pointerType !== 'mouse') return;
