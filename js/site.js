@@ -72,18 +72,33 @@
   addEventListener('keydown', e => { if (e.key === 'Escape' && kop.classList.contains('open')) { menu(false); knop.focus(); } });
   matchMedia('(min-width: 1081px)').addEventListener('change', e => e.matches && menu(false));
 
-  /* Film: speelt enkel in beeld, stopt op vraag, start niet bij minder beweging of databesparing */
-  const film = $('[data-film]'), pauze = $('[data-pauze]');
-  let gewenst = !rustig && !navigator.connection?.saveData;
-  const toon = () => { const stil = film.paused; pauze.classList.toggle('staat-stil', stil); pauze.setAttribute('aria-label', stil ? 'Film afspelen' : 'Film pauzeren'); };
-  const speel = () => film.play().catch(toon);
-  film.addEventListener('playing', () => film.classList.add('loopt'));
-  film.addEventListener('play', toon);
-  film.addEventListener('pause', toon);
-  pauze.hidden = false;
-  toon();
-  pauze.addEventListener('click', () => { gewenst = film.paused; gewenst ? speel() : film.pause(); });
-  new IntersectionObserver(([e]) => { if (!e.isIntersecting) film.pause(); else if (gewenst) speel(); }).observe(film);
+  /* Film: staat op Cloudflare Stream, liggend voor grote schermen en staand voor gsm. Speelt enkel in beeld en start niet bij minder beweging of databesparing. */
+  const film = $('[data-film]');
+  if (!rustig && !navigator.connection?.saveData) {
+    const staand = matchMedia('(max-aspect-ratio: 4/5)');
+    const adres = () => `https://customer-el0steweaibtzxvs.cloudflarestream.com/${staand.matches ? film.dataset.filmGsm : film.dataset.film}/manifest/video.m3u8`;
+    let hls, inBeeld = false;
+    const speel = () => { if (inBeeld) film.play().catch(() => {}); };
+    const laad = () => {
+      film.classList.remove('loopt');
+      hls?.destroy();
+      if (window.Hls?.isSupported()) {
+        /* Meteen in de hoogste kwaliteit starten. Bij een trage verbinding zakt de speler vanzelf. */
+        hls = new Hls({ testBandwidth: false, abrEwmaDefaultEstimate: 12e6, maxBufferLength: 30 });
+        hls.loadSource(adres());
+        hls.attachMedia(film);
+      } else film.src = adres();
+      speel();
+    };
+    film.addEventListener('playing', () => film.classList.add('loopt'));
+    film.addEventListener('canplay', speel);
+    staand.addEventListener('change', laad);
+    new IntersectionObserver(([e]) => { inBeeld = e.isIntersecting; inBeeld ? speel() : film.pause(); }).observe(film);
+    const speler = document.createElement('script');
+    speler.src = 'js/vendor/hls.light.min.js';
+    speler.onload = speler.onerror = laad;
+    document.head.append(speler);
+  }
 
   /* Aanbod: over een naam gaan opent de rij. Op een touchscreen opent de eerste tik, de tweede gaat naar de pagina. */
   const rijen = $$('[data-rij]');
